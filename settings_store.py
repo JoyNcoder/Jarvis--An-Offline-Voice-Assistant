@@ -28,7 +28,7 @@ def load_voice(available_voices=None):
 DEFAULTS = {
     "voice": DEFAULT_VOICE, "speech_speed": 1.05, "mic_device": "Default microphone",
     "speech_threshold": 0.5, "silence_threshold": 0.85,
-    "model_name": "qwen3:8b", "reply_length": "normal", "max_history_messages": 20,
+    "model_name": "qwen3:4b-instruct", "reply_length": "normal", "max_history_messages": 20,
     "accent": "#22d3ee", "compact_always_on_top": True, "start_in_compact": False,
 }
 

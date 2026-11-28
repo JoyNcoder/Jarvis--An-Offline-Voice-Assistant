@@ -26,6 +26,7 @@ Safety guards applied in Python, whatever Qwen says:
   * Only categories, keys and confidence levels that pass validation are kept.
 """
 
+import config
 import json
 import os
 import re
@@ -36,8 +37,9 @@ import database
 from memory_commands import parse_statement
 
 OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
-#MODEL_NAME = "qwen3:4b-instruct"     # qwen3:8b judges updates/deletes better if VRAM allows
-MODEL_NAME = "qwen3:8b"
+
+MODEL_NAME = "qwen3:4b-instruct"     
+#MODEL_NAME = "qwen3:8b" # qwen3:8b judges updates/deletes better if VRAM allows
 
 BATCH_SIZE = 4                       # user messages per Qwen request (small is more reliable)
 DEBUG = os.environ.get("JARVIS_MEMORY_DEBUG", "") not in ("", "0")   # print raw model replies
@@ -167,6 +169,9 @@ def should_skip_message(content):
         return True
 
     cleaned = _normalize_for_filter(content)
+
+    if str(content).strip().endswith("?"):      # <- new: questions are never facts
+        return True
 
     if len(cleaned) < 4:
         return True
@@ -351,6 +356,7 @@ def parse_explicit_statement(text):
     cleaned = []
     for item in items:
         item = _TRAILING_FILLER_RE.sub("", item.strip())
+        item = re.sub(r"^(?:a|an|the)\s+", "", item, flags=re.I)
         if not _clean_item(item):
             return None
         cleaned.append(item)
@@ -591,7 +597,11 @@ def _batches(messages):
 
 
 def _process_batch(batch):
-    rule_ops, remaining = _rule_operations(batch)
+        
+    if getattr(config, "RULE_EXTRACTION", True):
+        rule_ops, remaining = _rule_operations(batch)
+    else:
+        rule_ops, remaining = [], list(batch)
 
     model_ops, rejected, model_error = [], [], None
     if remaining:                         # no model call at all if rules handled everything

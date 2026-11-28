@@ -221,12 +221,14 @@ class JarvisSession:
 
                 # 2b. Memory commands: remember / forget / recall / correct.
                 # These run instantly and are saved through database.upsert_fact().
-                try:
-                    facts_before = _facts_signature()
-                    memory_reply = handle_memory_command(question, conversation_id, message_id)
-                except Exception as error:      # a memory bug must never stop Jarvis
-                    print("Memory command error:", error)
-                    memory_reply = None
+                memory_reply = None
+                if config.MEMORY_COMMANDS:
+                    try:
+                        facts_before = _facts_signature()
+                        memory_reply = handle_memory_command(question, conversation_id, message_id)
+                    except Exception as error:
+                        print("Memory command error:", error)
+                        memory_reply = None
                 if memory_reply:
                     events.emit("route", "memory")
                     turn.set_route(message_id, "memory")
@@ -271,13 +273,14 @@ class JarvisSession:
 
                 # 4b. Live memory (silent): save clear statements like "I live in London"
                 # right now, so retrieval can use them later in this same session.
-                try:
-                    saved = jarvis_memory.save_statement_now(message_id)
-                    if saved:
-                        print(f"(Live memory) {saved}")
-                        events.emit("log", "Live memory updated")
-                except Exception as error:      # must never stop Jarvis
-                    print("Live memory error:", error)
+                if config.LIVE_MEMORY:   
+                    try:
+                        saved = jarvis_memory.save_statement_now(message_id)
+                        if saved:
+                            print(f"(Live memory) {saved}")
+                            events.emit("log", "Live memory updated")
+                    except Exception as error:      # must never stop Jarvis
+                        print("Live memory error:", error)
 
 
 

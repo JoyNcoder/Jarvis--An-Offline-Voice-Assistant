@@ -24,6 +24,7 @@ Everything is stored through database.upsert_fact(), so changed facts keep
 their history instead of being overwritten.
 """
 
+import config
 import re
 import time
 import fact_rules
@@ -624,8 +625,10 @@ def _handle_past_talks(count):
     if count == 1:
         item = summaries[0]
         when = _when_phrase(item["started_at"])
-        intro = f"Our last conversation was {when}." if when else "Here is our last conversation."
-        return f"{intro} {_speakable(item['summary'])}"
+        text = _speakable(item["summary"])
+        if when:
+            return _lead_in(when[0].upper() + when[1:], text)
+        return text
 
     parts = ["Here is what we covered recently."]
     last_when = None
@@ -726,8 +729,8 @@ def _route(text, message_id):
     if _RECENT_TALKS_RE.match(t):
         return _handle_past_talks(MAX_SUMMARIES_SPOKEN)
 
-    if _RECALL_ALL_RE.match(t):
-        return _handle_recall_all()
+    if getattr(config, "RECALL_COMMANDS", True) and _RECALL_ALL_RE.match(t):
+            return _handle_recall_all()
 
     if _WIPE_RE.match(t):
         _pending_wipe_until = time.time() + PENDING_TIMEOUT
@@ -754,19 +757,20 @@ def _route(text, message_id):
     if match:
         return _handle_remember(match.group(1), message_id)
 
-    match = _RECALL_EXPLICIT_RE.match(t)
-    if match:
-        return _handle_recall_one(match.group(1), explicit=True)
+    if getattr(config, "RECALL_COMMANDS", True):
+        match = _RECALL_EXPLICIT_RE.match(t)
+        if match:
+            return _handle_recall_one(match.group(1), explicit=True)
 
-    match = _RECALL_TOPIC_RE.match(t)
-    if match:
-        reply = _handle_recall_topic(match.group(1))
-        if reply is not None:
-            return reply
+        match = _RECALL_TOPIC_RE.match(t)
+        if match:
+            reply = _handle_recall_topic(match.group(1))
+            if reply is not None:
+                return reply
 
-    match = _RECALL_IMPLICIT_RE.match(t)
-    if match:
-        return _handle_recall_one(match.group(1), explicit=False)
+        match = _RECALL_IMPLICIT_RE.match(t)
+        if match:
+            return _handle_recall_one(match.group(1), explicit=False)
 
     match = _SOFT_CORRECTION_RE.match(t)
     if match:

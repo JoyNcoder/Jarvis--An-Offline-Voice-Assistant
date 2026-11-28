@@ -29,7 +29,8 @@ import requests
 import database
 
 OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
-MODEL_NAME = "qwen3:8b"
+MODEL_NAME = "qwen3:4b-instruct"
+#MODEL_NAME = "qwen3:8b"
 
 DEBUG = os.environ.get("JARVIS_SUMMARY_DEBUG", "") not in ("", "0")
 
@@ -44,41 +45,76 @@ MAX_TOPIC_CHARS = 40
 
 SUMMARY_SYSTEM_PROMPT = """
 You write a short memory note about a voice conversation between a USER and
-their assistant JARVIS. Jarvis will read the note out loud later, so write it
-as Jarvis remembering the conversation.
+their assistant JARVIS. Later, Jarvis reads the note to recall what the
+conversation was about, so write it as Jarvis remembering it.
 
 Return ONLY JSON: {"summary": "...", "topics": ["...", "..."]}
 
-summary:
-- 2 or 3 short sentences in plain spoken words. No markdown, lists or emojis.
-- Start with "We talked about" or "We discussed". Always say "you" for the user.
+What to keep: the subjects the user asked about or worked on, what was decided
+or solved, and anything left unfinished.
+
+Personal details the user told about themselves (name, city, job, likes,
+favorites, hardware, family, plans) are saved elsewhere. Mention only THAT the
+user shared them, in a few words, never the details themselves:
+  right: "You also told me about your move and your new job."
+  wrong: "You moved to Paris and now work as a nurse."
+
+What to leave out completely:
+- Questions about what Jarvis knows or remembers about the user, and the answers.
+- Anything Jarvis did not know, could not answer or got wrong.
+- Greetings, thanks, small talk, reactions like "okay" or "got it", and simple
+  commands (apps, volume, voice).
+- Passwords, secrets, health, politics and religion.
+
+If nothing is left after leaving those out, return {"summary": "", "topics": []}.
+An empty summary is a normal, correct answer.
+
+Writing rules:
+- 1 to 3 short sentences in plain spoken words. No markdown, lists or emojis.
+- Start with "We talked about" or "We discussed". Say "you" for the user.
   Never use the user's name, and never say "he", "she" or "the user".
-- Say what the user asked for or wanted, what was decided, and anything left
-  unfinished.
-- Do not include passwords, secrets, or details about health, politics or religion.
-- Ignore greetings, thanks, goodbyes, small talk, stop words, and simple commands
-  such as opening apps, changing the volume or the voice.
-- Do not list personal details the user told about themselves (name, city, likes,
-  computer, family). Those are saved elsewhere. If the conversation is only the
-  user stating such details, return an empty summary.
+- topics: up to 5 short lowercase tags for the subjects, never personal details.
 
-If the conversation has nothing worth remembering, return {"summary": "", "topics": []}.
-
-Example
-JARVIS and USER conversation:
+Example 1
 USER: my python script keeps crashing when it reads the csv file
 JARVIS: Check that the file path is right and that the file is not open in another program.
 USER: it was open in excel, that fixed it
 USER: now how do I sort the rows by date
 JARVIS: Use the sort_values method on the date column.
 Answer: {"summary": "We talked about your Python script crashing while reading a CSV file. It turned out the file was open in Excel, and then you asked how to sort the rows by date.", "topics": ["python", "csv", "debugging"]}
+
+Example 2
+USER: my favorite fruit is mango
+JARVIS: Mango is a great choice.
+USER: I moved to Chittagong last month
+JARVIS: Got it.
+USER: what is my name
+JARVIS: I don't know your name yet.
+Answer: {"summary": "We talked about your favorite fruit and your move to a new city.", "topics": ["personal updates"]}
+
+Example 3
+USER: I work as a data analyst now
+JARVIS: That's a good field.
+USER: what's the difference between a left join and an inner join
+JARVIS: An inner join keeps only matching rows, a left join keeps every row from the left table.
+USER: what do you know about me
+JARVIS: You live in California and you like chess.
+Answer: {"summary": "We discussed the difference between an inner join and a left join in SQL. You also told me about your new job.", "topics": ["sql", "joins"]}
+
+Example 4
+USER: hey jarvis
+JARVIS: Good evening, sir.
+USER: what do you know about me
+JARVIS: You like chess and you live in California.
+USER: okay thanks
+Answer: {"summary": "", "topics": []}
 """.strip()
 
 _NOISE = {
     "stop", "wait", "hold on", "quiet", "be quiet", "never mind", "nevermind",
     "enough", "ok stop", "okay stop", "stop talking", "shut up", "thats enough",
     "goodbye", "good bye", "bye", "bye bye", "see you", "see ya", "see you later",
-    "uh", "um", "hmm", "mm", "mhm", "uh huh", "ah", "oh", "huh",
+    "uh", "um", "hmm", "mm", "mhm", "uh huh", "ah", "oh", "huh", "mm-hm",
 }
 
 
@@ -101,6 +137,15 @@ _VOICE_COMMAND_RE = re.compile(
     r"(?:use|speak\s+as)\b.*\bvoice\b)",
     re.I,
 )
+
+_DIDNT_KNOW_RE = re.compile(
+    r"\b(?:i|jarvis)\s+(?:do not|don't|did not|didn't|could not|couldn't|"
+    r"was not able to|wasn't able to)\s+(?:know|have|answer|remember|find)\b", re.I)
+
+
+def _drop_bad_sentences(text):
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    return " ".join(s for s in sentences if not _DIDNT_KNOW_RE.search(s)).strip()
 
 
 def _is_noise(content):
@@ -239,6 +284,7 @@ def validate_summary(payload):
     summary = _clean_summary(payload.get("summary"))
     if summary is None:
         raise ValueError("summary is not text")
+    summary = _drop_bad_sentences(summary)
     if not summary:
         return "", []
     return summary, _clean_topics(payload.get("topics"))

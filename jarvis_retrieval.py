@@ -57,7 +57,7 @@ except Exception:                      # never let a cosmetic helper break retri
 # Settings
 # ---------------------------------------------------------------
 
-INJECT_ALL_UP_TO = 8          # at most this many facts: inject them all, no search
+INJECT_ALL_UP_TO = 0          # at most this many facts: inject them all, no search
 MAX_CORE_FACTS = 6
 MAX_RELEVANT_FACTS = 6
 MAX_PROFILE_FACTS = 12        # "tell me about myself": a broad profile instead
@@ -86,6 +86,12 @@ _CATEGORY_ORDER = ("personal", "hardware", "projects", "preferences", "interests
 
 _SELF_RE = re.compile(
     r"\b(?:about (?:me|myself)|who am i|know me|my profile|my life)\b", re.I)
+
+_RECENT_TALK_RE = re.compile(
+    r"\b(?:talk|talked|discuss|discussed|chat|chatted|conversation|spoke)\b.*"
+    r"\b(?:last time|last session|previous|previously|recently|lately|before|earlier)\b"
+    r"|\b(?:last|previous|recent)\s+(?:conversation|session|chat|talk)s?\b",
+    re.I)
 
 # ---------------------------------------------------------------
 # Words: filler to ignore, and synonyms to add
@@ -372,7 +378,7 @@ def _fact_line(fact):
     text = _join(fact["value"])
     if len(text) > MAX_FACT_CHARS:
         text = text[:MAX_FACT_CHARS - 3].rstrip() + "..."
-    return f"- {label}: {text}"
+    return f"- the user's {label}: {text}"
 
 
 def _summary_line(item):
@@ -425,6 +431,9 @@ def retrieve(question, force_search=False, use_vectors=True):
 
     summaries, summary_vectors = _relevant_summaries(words, terms, qvec, all_summaries)
     fact_vectors = False
+
+    if _RECENT_TALK_RE.search(str(question or "")):
+        summaries = database.get_recent_summaries(MAX_SUMMARIES)
 
     if all_mode:
         mode, chosen = "all", _ordered(facts)

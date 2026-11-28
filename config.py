@@ -93,3 +93,8 @@ SPEECH_SPEED = 1.05
 SENTENCE_PAUSE = 0.25          # seconds of silence between sentences
 PLAYBACK_CHUNK = 1024          # small writes make playback interruption responsive
 
+MEMORY_COMMANDS = True    # remember / forget / recall voice commands
+LIVE_MEMORY = True         # regex saves during the session
+RULE_EXTRACTION = True     # regex fast path at session end (False = everything goes to Qwen)
+RECALL_COMMANDS = False
+
