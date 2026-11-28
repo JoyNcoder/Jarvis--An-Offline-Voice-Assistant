@@ -762,6 +762,10 @@ class WindowsSystem:
         "git hub": "github", "chat gpt": "chatgpt", "face book": "facebook",
         "x": "twitter", "whats app": "whatsapp", "wiki": "wikipedia",
         "maps": "google maps", "drive": "google drive", "docs": "google docs",
+        # Whisper mishearings of "Claude"
+        "claude ai": "claude", "cloud": "claude", "cloud ai": "claude",
+        "clod": "claude", "clod ai": "claude", "clawed": "claude",
+        "claud": "claude", "clode": "claude", "claw": "claude",
     }
     SEARCH_URLS = {
         "google": "https://www.google.com/search?q=",
